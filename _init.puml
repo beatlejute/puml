@@ -1,0 +1,562 @@
+@startuml
+!pragma teoz true
+
+/'
+$Connect($user) - Подключение пользователя к гейтвею
+$Disconnect($user) - Отключение пользователя от гейтвея
+$Negotiation($user) - Получение чужих стримов
+$Start($user, $dash) - Запуск транскодирования стрима
+$Dash($user) - Запуск трангскодирования
+$Stop($user) - Остановка стрима
+$Pause($user) - Постановка на паузу
+$Away($user) - Пользователь закрыл вкладку
+$Inactive($user) - Пользователь пропал
+$TimeoutRecvData($user) - Сработал таймаут на неполучение данных
+$FFstop($user) - Остановка процесса транскодирования
+$FFfailure($user) - Транскодинг завершился с ошибкой
+$GateNoPeersTimeout() - Таймаут на отсутствие приров в гейтвее
+$voiceRequest($user, $presenter) - Отправка запроса голоса
+$voiceRequestEnd($user) - Завершил запрос голоса
+'/
+
+/' Управление состояниями участников '/
+
+!$Elements = []
+
+/' Общее '/
+
+!function Boolean($value)
+    !if $value
+        !$result = true
+    !else
+        !$result = false
+    !endif
+    !return $result
+!endfunction
+
+!function getElement($type, $key)
+    !$result = 0
+    !foreach $item in $Elements
+        !if $item.key == $key && $item.type == $type
+            !$result = $item
+        !endif
+    !endfor
+    !return $result
+!endfunction
+
+!function elementsCount($type)
+    !$result = 0
+    !foreach $item in $Elements
+        !if $item.type == $type
+            !$result = $result + 1
+        !endif
+    !endfor
+    !return $result
+!endfunction
+
+!function addElement($type, $key, $name)
+    !$new = '{ "type": "'+$type+'", "key": "'+$key+'","name": "'+$name+'", "active" : 0, "destroyed": 0 }'
+    !$result = '['
+    !foreach $item in $Elements
+        !$result = $result + $item + ','
+    !endfor
+    !$result = $result + $new + ']'
+    !return %str2json($result)
+!endfunction
+
+!function updateElement($type, $key, $name, $active, $destroyed)
+    !$change = '{ "type": "'+$type+'", "key": "'+$key+'", "name": "'+$name+'", "active" : '+$active+', "destroyed": '+$destroyed+' }'
+    !$result = ''
+    !foreach $item in $Elements
+        !if $result
+            !$result = $result + ','
+        !endif
+        !if $item.key == $key && $item.type == $type
+            !$result = $result + $change
+        !else
+            !$result = $result + $item
+        !endif
+    !endfor
+    !$result = '[' + $result + ']'
+    !return %str2json($result)
+!endfunction
+
+/' Пользователи '/
+
+!function getUserName($key)
+    !$user = getUser($key)
+    !return $user.name
+!endfunction
+
+!function getUserActive($key)
+    !$user = getUser($key)
+    !return %boolval($user.active)
+!endfunction
+
+!function getUserDestroyed($key)
+    !$user = getUser($key)
+    !return %boolval($user.destroyed)
+!endfunction
+
+!function getUser($key)
+    !return getElement('user', $key)
+!endfunction
+
+!procedure $addUser($key, $name)
+    !$Elements = addElement('user', $key, $name)
+    actor getUserName($key)
+!endprocedure
+
+!procedure $updateUser($key, $name, $active, $destroyed)
+    !$Elements = updateElement('user', $key, $name, $active, $destroyed)
+!endprocedure
+
+/' БЛ-ки '/
+
+!function getBlName($key)
+    !$bl = getBl($key)
+    !return $bl.name
+!endfunction
+
+!function getBlActive($key)
+    !$bl = getBl($key)
+    !return %boolval($bl.active)
+!endfunction
+
+!function getBlDestroyed($key)
+    !$bl = getBl($key)
+    !return %boolval($bl.destroyed)
+!endfunction
+
+!function getBl($key)
+    !return getElement('bl', $key)
+!endfunction
+
+!procedure $addBl($key, $name)
+    !$Elements = addElement('bl', $key, $name)
+!endprocedure
+
+!procedure $updateBl($key, $name, $active, $destroyed)
+    !$Elements = updateElement('bl', $key, $name, $active, $destroyed)
+!endprocedure
+
+/' Гейтвеи '/
+
+!function getGatewayName($key)
+    !$gateway = getGateway($key)
+    !return $gateway.name
+!endfunction
+
+!function getGatewayActive($key)
+    !$gateway = getGateway($key)
+    !return %boolval($gateway.active)
+!endfunction
+
+!function getGatewayDestroyed($key)
+    !$gateway = getGateway($key)
+    !return %boolval($gateway.destroyed)
+!endfunction
+
+!function getGateway($key)
+    !return getElement('gateway', $key)
+!endfunction
+
+!procedure $addGateway($key, $name)
+    !$Elements = addElement('gateway', $key, $name)
+!endprocedure
+
+!procedure $updateGateway($key, $name, $active, $destroyed)
+    !$Elements = updateElement('gateway', $key, $name, $active, $destroyed)
+!endprocedure
+
+/' Траскодеры '/
+
+!function getTranscoderName($key)
+    !$transcoder = getTranscoder($key)
+    !return $transcoder.name
+!endfunction
+
+!function getTranscoderActive($key)
+    !$transcoder = getTranscoder($key)
+    !return %boolval($transcoder.active)
+!endfunction
+
+!function getTranscoderDestroyed($key)
+    !$transcoder = getTranscoder($key)
+    !return %boolval($transcoder.destroyed)
+!endfunction
+
+!function getTranscoder($key)
+    !return getElement('transcoder', $key)
+!endfunction
+
+!procedure $addTranscoder($key, $name)
+    !$Elements = addElement('transcoder', $key, $name)
+!endprocedure
+
+!procedure $updateTranscoder($key, $name, $active, $destroyed)
+    !$Elements = updateElement('transcoder', $key, $name, $active, $destroyed)
+!endprocedure
+
+!procedure $Activate($element)
+  !if $element.active == 0
+       !$Elements = updateElement($element.type, $element.key, $element.name, 1, 0)
+       !$element = getElement($element.type, $element.key)
+       activate $element.name
+  !endif
+!endprocedure
+
+!procedure $Deactivate($element)
+  !if $element.destroyed == 0
+       !$Elements = updateElement($element.type, $element.key, $element.name, 0, $element.destroyed)
+       !$element = getElement($element.type, $element.key)
+       deactivate $element.name
+  !endif
+!endprocedure
+
+!procedure $Destroy($element)
+  !if $element.active
+       !$Elements = updateElement($element.type, $element.key, $element.name, 0, 1)
+       !$element = getElement($element.type, $element.key)
+       destroy $element.name
+  !endif
+!endprocedure
+
+/' Действия участников '/
+
+' Подключение пользователя к гейтвею
+!procedure $Connect($user)
+    note left of getUserName($user)
+    **getUserName($user)** подключился
+    end note
+
+    getUserName($user) --> getBlName('BL'): sendConnectionOffer
+    & getBlName('BL') --> getGatewayName('Gateway') : send.connection.offer
+
+    $Activate(getGateway('Gateway'))
+
+    getGatewayName('Gateway') --> getBlName('BL') : WEBRTC answer
+    & getBlName('BL') --> getUserName($user) : WEBRTC answer
+    getUserName($user) <-> getGatewayName('Gateway') : WEBRTC connect
+
+    $Activate(getUser($user))
+
+    getGatewayName('Gateway') --> getBlName('BL'): stream.create
+
+    !foreach $u in $Elements
+        !if $u.type == 'user'
+            getBlName('BL') --> $u.name: stream.create
+        !endif
+    !endfor
+
+    !$activeTranscoders = 0
+    !foreach $t in $Elements
+        !if $t.type == 'transcoder' && %boolval($t.active)
+            !$activeTranscoders = $activeTranscoders + 1
+        !endif
+    !endfor
+    !if $activeTranscoders > 0
+        $Negotiation($user)
+    !endif
+!endprocedure
+
+' Отключение пользователя от гейтвея
+!procedure $Disconnect($user)
+    getUserName($user) --> getBlName('BL'): connectionClose
+    $Deactivate(getUser($user))
+    !if getGatewayActive('Gateway')
+        & getBlName('BL') --> getGatewayName('Gateway') : connection.close
+    !endif
+
+    !if getTranscoder('Transcoder' + $user)
+        $FFstop($user)
+    !endif
+!endprocedure
+
+' Запуск транскодирования стрима
+!procedure $Start($user, $dash)
+    !if getUserActive($user) == 0
+        $Connect($user)
+    !endif
+
+    !if $dash
+        note left of getUserName($user)
+        **getUserName($user)** запустил стрим
+        end note
+    !else
+        note left of getUserName($user)
+        **getUserName($user)** запуск стрима
+        без транскодирования (Замена фона)
+        end note
+    !endif
+
+    !if getTranscoder('Transcoder' + $user) == 0
+        $addTranscoder('Transcoder' + $user, 'Transcoder' + (elementsCount('transcoder') + 1))
+    !endif
+
+    getUserName($user) --> getBlName('BL'): streamTranscodingStart (dash: **Boolean(getBlActive('BL') || $dash)**)
+    & getBlName('BL') --> getGatewayName('Gateway') : stream.transcoding.start (dash:  **Boolean(getBlActive('BL') || $dash)**)
+    & getGatewayName('Gateway') -> getTranscoderName('Transcoder' + $user) : /api/streams (start ffmpeg)
+    $Activate(getTranscoder('Transcoder' + $user))
+    getTranscoderName('Transcoder' + $user) --> getGatewayName('Gateway') : hls.stream.ready.pipeline
+
+    !if $dash
+        getTranscoderName('Transcoder' + $user) --> getBlName('BL'): stream.start
+        !foreach $u in $Elements
+            !if $u.type == 'user' && $u.destroyed == 0
+                getBlName('BL') --> $u.name: stream.start
+            !endif
+        !endfor
+        !if getBlActive('BL') == 0
+            $Activate(getBl('BL'))
+            !foreach $u in $Elements
+                !if $u.type == 'user' && $u.destroyed == 0
+                    getBlName('BL') --> $u.name: translationState 1 (started)
+                !endif
+            !endfor
+        !endif
+        !foreach $u in $Elements
+            !if $u.type == 'user' && $u.key != $user && %boolval($u.active)
+                $Negotiation($u.key)
+            !endif
+        !endfor
+    !else
+        !if getBlActive('BL')
+            getTranscoderName('Transcoder' + $user) --> getBlName('BL'): stream.start
+            !foreach $u in $Elements
+                !if $u.type == 'user' && $u.destroyed == 0
+                    getBlName('BL') --> $u.name: stream.start
+                !endif
+            !endfor
+            !foreach $u in $Elements
+                !if $u.type == 'user' && $u.key != $user && %boolval($u.active)
+                    $Negotiation($u.key)
+                !endif
+            !endfor
+        !endif
+        $Negotiation($user)
+    !endif
+!endprocedure
+
+' Получение чужих стримов
+!procedure $Negotiation($user)
+    note left of getUserName($user)
+    **getUserName($user)** получает стримы
+    для воспроизведения
+    end note
+    getUserName($user) --> getBlName('BL'): getConnectionOffer
+    & getBlName('BL') --> getGatewayName('Gateway') : get.connection.offer
+    getGatewayName('Gateway') --> getBlName('BL') : WEBRTC offer
+    & getBlName('BL') --> getUserName($user) : WEBRTC offer
+    getUserName($user) <-> getGatewayName('Gateway') : WEBRTC negotiation
+    $Activate(getUser($user))
+!endprocedure
+
+' Остановка процесса транскодирования
+!procedure $FFstop($user)
+    !if getTranscoderActive('Transcoder' + $user)
+        & getGatewayName('Gateway') -> getTranscoderName('Transcoder' + $user) : stop ffmpeg
+        getTranscoderName('Transcoder' + $user) --> getBlName('BL'): stream.end
+        $Destroy(getTranscoder('Transcoder' + $user))
+        !foreach $u in $Elements
+            !if $u.type == 'user' && $u.destroyed == 0
+                getBlName('BL') --> $u.name: stream.end
+            !endif
+        !endfor
+    !endif
+!endprocedure
+
+' Пользователь закрыл вкладку
+!procedure $Away($user)
+    ...
+    note left of getUserName($user)
+    **getUserName($user)** закрыл вкладку
+    end note
+
+    getUserName($user) --> getBlName('BL'): away
+    $Destroy(getUser($user))
+    !if getGatewayActive('Gateway')
+        & getBlName('BL') --> getGatewayName('Gateway') : connection.close
+    !endif
+
+    $FFstop($user)
+!endprocedure
+
+' Таймаут на отсутствие приров в гейтвее
+!procedure $GateNoPeersTimeout()
+    ...
+    getGatewayName('Gateway') --> getGatewayName('Gateway'): 30 sec (unbookGateway)
+    $Destroy(getGateway('Gateway'))
+!endprocedure
+
+' Запуск трангскодирования
+!procedure $Dash($user)
+    note left of getUserName($user)
+    **getUserName($user)** запустил
+    транскодирование стрима
+    end note
+
+    getUserName($user) --> getBlName('BL'): streamTranscodingDashStart
+    & getBlName('BL') --> getGatewayName('Gateway') : stream.transcoding.dash
+    & getGatewayName('Gateway') --> getTranscoderName('Transcoder' + $user) : transcoding
+
+    getTranscoderName('Transcoder' + $user) --> getBlName('BL'): stream.start
+    !foreach $u in $Elements
+        !if $u.type == 'user' && $u.destroyed == 0
+            getBlName('BL') --> $u.name: stream.start
+        !endif
+    !endfor
+    !if getBlActive('BL') == 0
+        $Activate(getBl('BL'))
+        !foreach $u in $Elements
+            !if $u.type == 'user' && $u.destroyed == 0
+                getBlName('BL') --> $u.name: translationState 1 (started)
+            !endif
+        !endfor
+    !endif
+    !foreach $u in $Elements
+        !if $u.type == 'user' && $u.key != $user && %boolval($u.active)
+            $Negotiation($u.key)
+        !endif
+    !endfor
+    $Activate(getBl('BL'))
+!endprocedure
+
+' Постановка на паузу
+!procedure $Pause($user)
+    ...
+    !if getBlActive('BL')
+        note left of getUserName($user)
+        **getUserName($user)** поставил на паузу
+        end note
+
+        getUserName($user) --> getBlName('BL'): translationState 2 (paused)
+
+        !foreach $u in $Elements
+            !if $u.type == 'user' && $u.destroyed == 0
+                getBlName('BL') --> $u.name: translationState 2 (paused)
+            !endif
+        !endfor
+        $Deactivate(getBl('BL'))
+    !endif
+!endprocedure
+
+' Остановка стрима
+!procedure $Stop($user)
+    ...
+    note left of getUserName($user)
+    **getUserName($user)** завершил стрим
+    end note
+
+    getUserName($user) --> getBlName('BL'): streamTranscodingStop
+    & getBlName('BL') --> getGatewayName('Gateway') : stream.transcoding.stop
+
+    $FFstop($user)
+
+    getGatewayName('Gateway') --> getBlName('BL'): stream.create
+    & getBlName('BL') --> getUserName($user): stream.create
+!endprocedure
+
+' Транскодинг завершился с ошибкой
+!procedure $FFfailure($user)
+    ...
+    note left of getUserName($user)
+    Транскодинг завершился с ошибкой
+    end note
+
+    getTranscoderName('Transcoder' + $user) x--> getBlName('BL') : ffmpeg.exit.on.failure
+    & getBlName('BL') --> getUserName($user): stream.failure
+    getTranscoderName('Transcoder' + $user) x--> getGatewayName('Gateway') : ffmpeg.exit.on.failure
+    getGatewayName('Gateway') -> getTranscoderName('Transcoder' + $user) : stop ffmpeg
+    $Deactivate(getTranscoder('Transcoder' + $user))
+    getGatewayName('Gateway') --> getBlName('BL'): stream.create
+    & getBlName('BL') --> getUserName($user): stream.create
+!endprocedure
+
+' Пользователь пропал
+!procedure $Inactive($user)
+    ...
+    note left of getUserName($user)
+    Вылетел браузер
+    или пропала сеть
+    end note
+    ...
+    getBlName('BL') --> getBlName('BL') : 30 sec (watchInactive)
+    getBlName('BL') --> getBlName('BL'): away
+    $Destroy(getUser($user))
+    !if getGatewayActive('Gateway')
+        getBlName('BL') --> getGatewayName('Gateway') : connection.drop
+    !endif
+
+    $FFstop($user)
+
+    !foreach $u in $Elements
+        !if $u.type == 'user' && $u.destroyed == 0
+            getBlName('BL') --> $u.name: translationState 2 (paused)
+        !endif
+    !endfor
+    $Deactivate(getBl('BL'))
+    getBlName('BL') --> getGatewayName('Gateway') !! : unbookGateway
+    $Deactivate(getGateway('Gateway'))
+!endprocedure
+
+' Сработал таймаут на неполучение данных
+!procedure $TimeoutRecvData($user)
+    ...
+    note left of getUserName($user)
+    Сработал таймаут на
+    неполучение данных
+    end note
+
+    getGatewayName('Gateway') --> getGatewayName('Gateway') : 5 sec (rtpDataTimeout)
+    getGatewayName('Gateway') --> getBlName('BL'): stream.timeoutRecvData
+    & getBlName('BL') --> getUserName($user): stream.failure
+    getGatewayName('Gateway') -> getTranscoderName('Transcoder' + $user) : stop ffmpeg
+    $Deactivate(getTranscoder('Transcoder' + $user))
+    getGatewayName('Gateway') --> getBlName('BL'): stream.create
+    & getBlName('BL') --> getUserName($user): stream.create
+!endprocedure
+
+' Запрос голоса
+!procedure $voiceRequest($user, $presenter)
+    ...
+    note left of getUserName($user)
+    **getUserName($user)** запросил голос
+    end note
+
+    getUserName($user) --> getBlName('BL'): voiceRequest
+    getBlName('BL') --> getUserName($presenter): voice
+    getUserName($presenter) --> getBlName('BL'): answer/voiceRequest(success: **true**)
+    !foreach $u in $Elements
+        !if $u.type == 'user' && $u.destroyed == 0
+            getBlName('BL') --> $u.name: voiceRequest(status: **accepted**)
+        !endif
+    !endfor
+    $Start($user, 1)
+!endprocedure
+
+' Завершил запрос голоса
+!procedure $voiceRequestEnd($user)
+    ...
+    note left of getUserName($user)
+    **getUserName($user)** завершил запрос голоса
+    end note
+
+    getUserName($user) --> getBlName('BL'): voiceRequest/end
+    & getBlName('BL') --> getBlName('BL'): voice(status: **ended**)
+    !foreach $u in $Elements
+        !if $u.type == 'user' && $u.destroyed == 0
+            getBlName('BL') --> $u.name: voiceRequest(status: **ended**)
+        !endif
+    !endfor
+    !if getGatewayActive('Gateway')
+        getBlName('BL') --> getGatewayName('Gateway') : connection.close
+    !endif
+    $FFstop($user)
+!endprocedure
+
+$addUser('Presenter', 'Ведущий')
+$addBl('BL', 'BL')
+$addGateway('Gateway', 'Gateway')
+
+@enduml
